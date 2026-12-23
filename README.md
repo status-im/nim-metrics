@@ -41,8 +41,7 @@ dirty logging. Integration with the
 [Chronicles](https://github.com/status-im/nim-chronicles) logging library is
 available in a separate module.
 
-That HTTP server used for pulling is running in its own thread. Metric pushing
-also uses a dedicated thread for networking, in order to minimise the overhead.
+The HTTP server used for pulling runs in its own thread.
 
 ## Collector types
 
@@ -55,6 +54,10 @@ A counter's value can only be incremented.
 # having the same name as the variable. The help string is mandatory. The initial
 # value is 0 and it's automatically added to `defaultRegistry`.
 declareCounter myCounter, "an example counter"
+
+# counters are exposed with `_total` and `_created` suffixes appended to the
+# declared name (`myCounter_total`, `myCounter_created`), so don't add `_total`
+# yourself - you'd end up with `myCounter_total_total`
 
 # increment it by 1
 myCounter.inc()
@@ -123,8 +126,8 @@ This will print out:
 ```text
 # HELP mySummary an example summary
 # TYPE mySummary summary
-mySummary_sum 10.5 1569332171696
-mySummary_count 2.0 1569332171696
+mySummary_sum 10.5
+mySummary_count 2.0
 mySummary_created 1569332171.0
 ```
 
@@ -165,13 +168,13 @@ This will print out:
 ```text
 # HELP withCustomBuckets custom buckets
 # TYPE withCustomBuckets histogram
-withCustomBuckets_sum 6.7 1569334493506
-withCustomBuckets_count 4.0 1569334493506
+withCustomBuckets_sum 6.7
+withCustomBuckets_count 4.0
 withCustomBuckets_created 1569334493.0
 withCustomBuckets_bucket{le="0.0"} 0.0
-withCustomBuckets_bucket{le="1.0"} 2.0 1569334493506
-withCustomBuckets_bucket{le="2.0"} 3.0 1569334493506
-withCustomBuckets_bucket{le="+Inf"} 4.0 1569334493506
+withCustomBuckets_bucket{le="1.0"} 2.0
+withCustomBuckets_bucket{le="2.0"} 3.0
+withCustomBuckets_bucket{le="+Inf"} 4.0
 ```
 
 ```nim
@@ -198,7 +201,7 @@ when defined(metrics):
   type PowerCollector = ref object of Collector
   let powerCollector = PowerCollector.newCollector(name = "power_usage", help = "Instantaneous power usage - in watts.")
 
-  method collect(collector: PowerCollector, output: MetricHandler): Metrics =
+  method collect(collector: PowerCollector, output: MetricHandler) =
     let timestamp = collector.now()
     output(
       name = "power_usage",
@@ -238,9 +241,9 @@ echo lCounter
 ```text
 # HELP lCounter example counter with labels
 # TYPE lCounter counter
-lCounter_total{foo="1",bar="a"} 1.0 1569340503703
+lCounter_total{foo="1",bar="a"} 1.0
 lCounter_created{foo="1",bar="a"} 1569340503.0
-lCounter_total{foo="2",bar="b"} 1.0 1569340503703
+lCounter_total{foo="2",bar="b"} 1.0
 lCounter_created{foo="2",bar="b"} 1569340503.0
 ```
 
@@ -254,6 +257,10 @@ possible label values being set.
 We use Prometheus standards for that, so metric names must comply with the
 `^[a-zA-Z_:][a-zA-Z0-9_:]*$` regex while label names have to comply with
 `^[a-zA-Z_][a-zA-Z0-9_]*$`.
+
+For naming conventions beyond validity - units, suffixes, and the like - follow
+the [Prometheus naming practices](https://prometheus.io/docs/practices/naming/)
+and the [OpenTelemetry metric semantic conventions](https://opentelemetry.io/docs/specs/semconv/general/metrics/).
 
 In the examples you've seen so far, all collectors declared with
 `declare<CollectorType>` had more stringent naming rules, since their names were
@@ -270,7 +277,7 @@ echo cCounter
 ```text
 # HELP foo:bar:baz counter with colons in name
 # TYPE foo:bar:baz counter
-foo:bar:baz_total 1.0 1569341756504
+foo:bar:baz_total 1.0
 foo:bar:baz_created 1569341756.0
 ```
 
@@ -341,23 +348,24 @@ import metrics, metrics/chronos_httpserver
 
 ### Starting the HTTP server
 
-Start an HTTP server listening on `127.0.0.1:8000` from which the Prometheus
-daemon can pull the metrics from all collectors in `defaultRegistry` (plus the
-default metrics):
+Create and start an HTTP server listening on `127.0.0.1:8000`, from which the
+Prometheus daemon can pull the metrics from all collectors in `defaultRegistry`
+(plus the default metrics):
 
 ```nim
-startMetricsHttpServer()
+let server = MetricsHttpServerRef.new("127.0.0.1", Port(8000)).get()
+await server.start()
 ```
 
-Or set your own address and port to listen to:
+The server can be stopped and closed later with `await server.stop()` and
+`await server.close()`. Alternatively, serve metrics from an existing Chronos
+HTTP server by adding `MetricsHttpServerMiddlewareRef.new()` to its middleware
+list - it will handle the `/metrics` and `/health` endpoints.
 
-```nim
-import net
+(The `startMetricsHttpServer()` helper still works, but is deprecated in favour
+of the `MetricsHttpServerRef` API.)
 
-startMetricsHttpServer("127.0.0.1", Port(8000))
-```
-
-The HTTP server will run in its own thread. It will expose two endpoints:
+The HTTP server runs in its own thread. It will expose two endpoints:
 
 * http://127.0.0.1:8000/metrics - Returns the metrics consumed by Prometheus.
 * http://127.0.0.1:8000/health - Healthcheck that returns `OK` string and 200 code.
@@ -428,10 +436,10 @@ Screenshot of [Grafana showing data from Prometheus that pulls it from Nimbus wh
 
 ## Historical notes
 
-Versions up to `v0.1.2` also supported push metric servers such as
+Versions up to `v0.2.0` also supported push metric servers such as
 [StatsD](https://github.com/statsd/statsd/wiki) and
 [Carbon](https://graphite.readthedocs.io/en/latest/feeding-carbon.html) - this
-support has since been removed.
+support was removed in `v0.2.1`.
 
 ## Contributing
 
