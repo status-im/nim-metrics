@@ -140,6 +140,17 @@ mySummary.time:
 summary("one_off_summary").observe(10)
 ```
 
+To observe elapsed time from a Chronos `Moment` in seconds, use `observeDuration`
+on a summary or histogram. It records fractional seconds and accepts optional
+label values:
+
+```nim
+import chronos
+let started = Moment.now()
+# Perform the operation being measured.
+mySummary.observeDuration(started)
+```
+
 ### Histogram
 
 These cumulative histograms store the count and total sum of observed values,

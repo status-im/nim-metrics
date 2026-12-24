@@ -26,6 +26,7 @@ when defined(metrics):
     std/[algorithm, hashes, sequtils, strutils, times, monotimes],
     stew/ptrops,
     metrics/common
+  from chronos/timer import Moment, now, `-`, nanoseconds
 else:
   type Time = distinct int64
 
@@ -1116,6 +1117,15 @@ template observe*(
   when defined(metrics):
     {.gcsafe.}:
       observeHistogram(histogram, amount.float64, labelValues)
+
+template observeDuration*(collector, started: untyped, labelValues: untyped = []) =
+  ## Observe the elapsed time since a Chronos `Moment` in seconds.
+  ## Supports histograms and summaries, with optional label values. When metrics
+  ## or the collector are disabled, the arguments are not evaluated.
+  when defined(metrics) and collector is not IgnoredCollector:
+    collector.observe(
+      (Moment.now() - started).nanoseconds.float64 / 1_000_000_000.0, labelValues
+    )
 
 #########################
 # update system metrics #
