@@ -10,6 +10,7 @@ import ./test_shseq
 
 when defined(metrics):
   import std/times
+  from chronos/timer import Moment, now
 
 declareCounter globalCounter, "help"
 declarePublicCounter globalPublicCounter, "help"
@@ -260,6 +261,41 @@ suite "summary":
     check cSummary.valueByName("foo:bar:baz_count") == 1
     check cSummary.valueByName("foo:bar:baz_sum") == 10
     # echo cSummary
+
+suite "duration observations":
+  when defined(metrics):
+    test "histograms and summaries record fractional seconds with labels":
+      let registry = newRegistry()
+      declareHistogram durationHistogram, "duration", ["kind"], registry
+      declareSummary durationSummary, "duration", ["kind"], registry
+      let started = Moment.now()
+      sleep(20)
+      durationHistogram.observeDuration(started, ["write"])
+      durationSummary.observeDuration(started, ["write"])
+      for value in [
+        durationHistogram.valueByName("durationHistogram_sum", ["write"]),
+        durationSummary.valueByName("durationSummary_sum", ["write"]),
+      ]:
+        check value > 0.019
+        check value < 1.0
+      check durationHistogram.valueByName("durationHistogram_count", ["write"]) == 1
+      check durationSummary.valueByName("durationSummary_count", ["write"]) == 1
+
+  test "ignored collectors do not evaluate arguments":
+    var calls = 0
+    IgnoredCollector.observeDuration(
+      (
+        block:
+          calls.inc()
+          discard
+      ),
+      (
+        block:
+          calls.inc()
+          @["write"]
+      ),
+    )
+    check calls == 0
 
 suite "histogram":
   setup:
